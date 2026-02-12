@@ -29,6 +29,7 @@ SOFTWARE.
 #define NOMINMAX
 
 #include <CesiumAsync/AsyncSystem.h>
+#include <CesiumAsync/TransientAssetError.h>
 #include <CesiumAsync/HttpHeaders.h>
 #include <CesiumAsync/IAssetAccessor.h>
 #include <CesiumAsync/IAssetRequest.h>
@@ -410,7 +411,7 @@ Future<std::shared_ptr<IAssetRequest>> CurlAssetAccessor::get(
           pRequest->setResponse(std::move(pResponse));
           return pRequest;
         } else {
-          throw std::runtime_error(fmt::format(
+          throw CesiumAsync::TransientAssetError(fmt::format(
               "{} `{}` failed: {}",
               pRequest->method(),
               pRequest->url(),
@@ -527,7 +528,7 @@ Future<std::shared_ptr<IAssetRequest>> CurlAssetAccessor::request(
           pRequest->setResponse(std::move(pResponse));
           return pRequest;
         } else {
-          throw std::runtime_error(fmt::format(
+          throw CesiumAsync::TransientAssetError(fmt::format(
               "{} `{}` failed: {}",
               pRequest->method(),
               pRequest->url(),

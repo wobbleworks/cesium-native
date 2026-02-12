@@ -28,6 +28,7 @@
 #include <CesiumAsync/HttpHeaders.h>
 #include <CesiumAsync/IAssetAccessor.h>
 #include <CesiumAsync/IAssetRequest.h>
+#include <CesiumAsync/TransientAssetError.h>
 #include <CesiumAsync/IAssetResponse.h>
 #include <CesiumAsync/SharedFuture.h>
 #include <CesiumGeometry/Axis.h>
@@ -1342,7 +1343,11 @@ void TilesetContentManager::loadTileContent(
       .catchInMainThread([pLogger = this->_externals.pLogger, pTile, thiz](
                              std::exception&& e) {
         pTile->getMappedRasterTiles().clear();
-        pTile->setState(TileLoadState::Failed);
+        if (dynamic_cast<const CesiumAsync::TransientAssetError*>(&e)) {
+          pTile->setState(TileLoadState::FailedTemporarily);
+        } else {
+          pTile->setState(TileLoadState::Failed);
+        }
         thiz->notifyTileDoneLoading(pTile.get());
         SPDLOG_LOGGER_ERROR(
             pLogger,
