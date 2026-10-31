@@ -149,11 +149,13 @@ struct SqliteCache::Impl {
   Impl(
       const std::shared_ptr<spdlog::logger>& pLogger,
       const std::string& databaseName,
-      uint64_t maxItems)
+      uint64_t maxItems,
+      bool evictExpiredFirst)
       : _pLogger(pLogger),
         _pConnection(nullptr),
         _databaseName(databaseName),
         _maxItems(maxItems),
+        _evictExpiredFirst(evictExpiredFirst),
         _getEntryStmtWrapper(),
         _updateLastAccessedTimeStmtWrapper(),
         _storeResponseStmtWrapper(),
@@ -166,6 +168,7 @@ struct SqliteCache::Impl {
   SqliteConnectionPtr _pConnection;
   std::string _databaseName;
   uint64_t _maxItems;
+  bool _evictExpiredFirst;
   mutable std::mutex _mutex;
   SqliteStatementPtr _getEntryStmtWrapper;
   SqliteStatementPtr _updateLastAccessedTimeStmtWrapper;
@@ -179,8 +182,14 @@ struct SqliteCache::Impl {
 SqliteCache::SqliteCache(
     const std::shared_ptr<spdlog::logger>& pLogger,
     const std::string& databaseName,
-    uint64_t maxItems)
-    : _pImpl(std::make_unique<Impl>(pLogger, databaseName, maxItems)) {
+    uint64_t maxItems,
+    bool evictExpiredFirst)
+    : _pImpl(
+          std::make_unique<Impl>(
+              pLogger,
+              databaseName,
+              maxItems,
+              evictExpiredFirst)) {
   createConnection();
 }
 
@@ -649,8 +658,8 @@ bool SqliteCache::prune() {
     }
   }
 
-  // delete expired rows first
-  {
+  // delete expired rows first, unless pruning goes by recency alone
+  if (this->_pImpl->_evictExpiredFirst) {
     int deleteExpiredStatus = CESIUM_SQLITE(sqlite3_reset)(
         this->_pImpl->_deleteExpiredStmtWrapper.get());
     if (deleteExpiredStatus != SQLITE_OK) {
@@ -680,16 +689,16 @@ bool SqliteCache::prune() {
           CESIUM_SQLITE(sqlite3_errstr)(deleteExpiredStatus));
       return false;
     }
-  }
 
-  // check if we should delete more
-  const int deletedRows =
-      CESIUM_SQLITE(sqlite3_changes)(this->_pImpl->_pConnection.get());
-  if (totalItems - deletedRows < static_cast<int>(this->_pImpl->_maxItems)) {
-    return true;
-  }
+    // check if we should delete more
+    const int deletedRows =
+        CESIUM_SQLITE(sqlite3_changes)(this->_pImpl->_pConnection.get());
+    if (totalItems - deletedRows < static_cast<int>(this->_pImpl->_maxItems)) {
+      return true;
+    }
 
-  totalItems -= deletedRows;
+    totalItems -= deletedRows;
+  }
 
   // delete rows LRU if we are still over maximum
   {
@@ -769,8 +778,13 @@ void SqliteCache::destroyDatabase() {
   std::shared_ptr<spdlog::logger> pLogger = _pImpl->_pLogger;
   std::string databaseName = _pImpl->_databaseName;
   uint64_t maxItems = _pImpl->_maxItems;
+  bool evictExpiredFirst = _pImpl->_evictExpiredFirst;
   _pImpl.reset();
-  _pImpl = std::make_unique<Impl>(pLogger, databaseName, maxItems);
+  _pImpl = std::make_unique<Impl>(
+      pLogger,
+      databaseName,
+      maxItems,
+      evictExpiredFirst);
   if (std::remove(_pImpl->_databaseName.c_str()) != 0) {
     SPDLOG_LOGGER_ERROR(
         this->_pImpl->_pLogger,

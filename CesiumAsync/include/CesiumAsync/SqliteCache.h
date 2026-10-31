@@ -27,11 +27,19 @@ public:
    * @param databaseName the database path.
    * @param maxItems the maximum number of items should be kept in the database
    * after prunning.
+   * @param evictExpiredFirst Whether `prune` deletes every expired item before
+   * evicting the least recently used ones. When `false`, pruning goes by
+   * recency alone: an expired item stays until it is genuinely among the least
+   * recently used, so it can still be revalidated (a conditional request
+   * answered with 304 refreshes it in place). A server that sends a short
+   * `max-age` with a validator then keeps its items cached across sessions
+   * instead of losing them at the first prune after they expire.
    */
   SqliteCache(
       const std::shared_ptr<spdlog::logger>& pLogger,
       const std::string& databaseName,
-      uint64_t maxItems = 4096);
+      uint64_t maxItems = 4096,
+      bool evictExpiredFirst = true);
   ~SqliteCache();
 
   /** @copydoc ICacheDatabase::getEntry*/

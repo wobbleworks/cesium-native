@@ -9,12 +9,14 @@
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -178,6 +180,68 @@ TEST_CASE("Test disk cache with Sqlite") {
       REQUIRE(cacheControl->proxyRevalidate() == true);
       REQUIRE(cacheControl->maxAgeExists() == false);
       REQUIRE(cacheControl->sharedMaxAgeExists() == false);
+    }
+  }
+
+  SUBCASE("Test prune by recency alone keeps expired items") {
+    SqliteCache recencyCache(spdlog::default_logger(), "test.db", 3, false);
+    REQUIRE(recencyCache.clearAll());
+
+    // store 20 items that have all already expired
+    std::time_t currentTime = std::time(nullptr);
+    for (size_t i = 0; i < 20; ++i) {
+      HttpHeaders responseHeaders{
+          {"Content-Type", "text/html"},
+          {"Cache-Control", "max-age=1, must-revalidate"},
+          {"Etag", "\"" + std::to_string(i) + "\""}};
+      std::vector<std::byte> responseData = {std::byte(0), std::byte(1)};
+      std::unique_ptr<MockAssetResponse> response =
+          std::make_unique<MockAssetResponse>(
+              static_cast<uint16_t>(200),
+              "text/html",
+              responseHeaders,
+              responseData);
+      std::unique_ptr<MockAssetRequest> request =
+          std::make_unique<MockAssetRequest>(
+              "GET",
+              "test.com",
+              HttpHeaders{},
+              std::move(response));
+
+      REQUIRE(recencyCache.storeEntry(
+          "TestKey" + std::to_string(i),
+          currentTime - 100,
+          request->url(),
+          request->method(),
+          request->headers(),
+          request->response()->statusCode(),
+          request->response()->headers(),
+          request->response()->data()));
+    }
+
+    // touch three of them in a later second, so they are the most recently
+    // used (access times have one-second resolution)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    for (int i : {4, 9, 14}) {
+      REQUIRE(
+          recencyCache.getEntry("TestKey" + std::to_string(i)) != std::nullopt);
+    }
+
+    // pruning to three keeps exactly those, expired though they all are;
+    // eviction by expiry first would have emptied the cache
+    REQUIRE(recencyCache.prune());
+    for (int i = 0; i < 20; ++i) {
+      std::optional<CacheItem> cacheItem =
+          recencyCache.getEntry("TestKey" + std::to_string(i));
+      if (i == 4 || i == 9 || i == 14) {
+        REQUIRE(cacheItem != std::nullopt);
+        REQUIRE(cacheItem->expiryTime == currentTime - 100);
+        REQUIRE(
+            cacheItem->cacheResponse.headers.at("Etag") ==
+            "\"" + std::to_string(i) + "\"");
+      } else {
+        REQUIRE(cacheItem == std::nullopt);
+      }
     }
   }
 
