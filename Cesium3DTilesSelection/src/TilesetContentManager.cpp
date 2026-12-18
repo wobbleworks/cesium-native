@@ -1181,7 +1181,8 @@ void TilesetContentManager::reapplyGltfModifier(
 
 void TilesetContentManager::loadTileContent(
     Tile& tile,
-    const TilesetOptions& tilesetOptions) {
+    const TilesetOptions& tilesetOptions,
+    bool loadRasterOverlays) {
   CESIUM_TRACE("TilesetContentManager::loadTileContent");
 
   if (this->_externals.pGltfModifier &&
@@ -1200,9 +1201,12 @@ void TilesetContentManager::loadTileContent(
   if (tile.getState() != TileLoadState::Unloaded &&
       tile.getState() != TileLoadState::FailedTemporarily) {
     // No need to load geometry, but give previously-throttled
-    // raster overlay tiles a chance to load.
-    for (RasterMappedTo3DTile& rasterTile : tile.getMappedRasterTiles()) {
-      rasterTile.loadThrottled();
+    // raster overlay tiles a chance to load, or for the first time if the
+    // geometry was loaded for a requester that does not load them.
+    if (loadRasterOverlays) {
+      for (RasterMappedTo3DTile& rasterTile : tile.getMappedRasterTiles()) {
+        rasterTile.loadThrottled();
+      }
     }
 
     return;
@@ -1226,7 +1230,7 @@ void TilesetContentManager::loadTileContent(
     Tile* pParentTile = tile.getParent();
     if (pParentTile) {
       if (pParentTile->getState() != TileLoadState::Done) {
-        loadTileContent(*pParentTile, tilesetOptions);
+        loadTileContent(*pParentTile, tilesetOptions, loadRasterOverlays);
 
         // Finalize the parent if necessary, otherwise it may never reach the
         // Done state. Also double check that we have render content in ensure
@@ -1250,7 +1254,10 @@ void TilesetContentManager::loadTileContent(
 
   // map raster overlay to tile
   std::vector<CesiumGeospatial::Projection> projections =
-      this->_overlayCollection.addTileOverlays(tile, tilesetOptions);
+      this->_overlayCollection.addTileOverlays(
+          tile,
+          tilesetOptions,
+          loadRasterOverlays);
 
   // begin loading tile
   notifyTileStartLoading(&tile);
@@ -1845,7 +1852,7 @@ public:
     this->recomputeRequesterFractions();
   }
 
-  Tile* getNextTileToLoad() {
+  Tile* getNextTileToLoad(TileLoadRequester** ppRequester = nullptr) {
     if (this->_requestersWithRequests.empty())
       return nullptr;
 
@@ -1866,6 +1873,9 @@ public:
       return nullptr;
 
     TileLoadRequester& requester = *this->_requestersWithRequests[index];
+    if (ppRequester) {
+      *ppRequester = &requester;
+    }
 
     const Tile* pToLoad = std::invoke(this->_getNextTileToLoad, requester);
     CESIUM_ASSERT(pToLoad);
@@ -1950,7 +1960,8 @@ void TilesetContentManager::processWorkerThreadLoadRequests(
 
   while (this->getNumberOfTilesLoading() <
          int32_t(options.maximumSimultaneousTileLoads)) {
-    Tile* pToLoad = wrr.getNextTileToLoad();
+    TileLoadRequester* pRequester = nullptr;
+    Tile* pToLoad = wrr.getNextTileToLoad(&pRequester);
     if (pToLoad == nullptr)
       break;
 
@@ -1960,7 +1971,12 @@ void TilesetContentManager::processWorkerThreadLoadRequests(
     if (pToLoad->_referenceCount == 0)
       continue;
 
-    this->loadTileContent(*pToLoad, options);
+    // A requester that draws the geometry alone loads it without the raster
+    // overlay images; a requester that wants them loads them when it asks.
+    this->loadTileContent(
+        *pToLoad,
+        options,
+        pRequester == nullptr || pRequester->loadsRasterOverlays());
   }
 }
 

@@ -215,7 +215,7 @@ int64_t Tile::computeByteSize() const noexcept {
   return bytes;
 }
 
-bool Tile::isRenderable() const noexcept {
+bool Tile::isRenderable(bool requireRasterOverlays) const noexcept {
   if (getState() == TileLoadState::Failed) {
     // Explicitly treat failed tiles as "renderable" - we just treat them like
     // empty tiles.
@@ -226,6 +226,10 @@ bool Tile::isRenderable() const noexcept {
     // An unconditionally-refined tile is never renderable... UNLESS it has no
     // children, in which case waiting longer will be futile.
     if (!getUnconditionallyRefine() || this->_children.empty()) {
+      // A view that draws the geometry alone needs no overlay image for it
+      if (!requireRasterOverlays) {
+        return true;
+      }
       return std::all_of(
           this->_rasterTiles.begin(),
           this->_rasterTiles.end(),
@@ -275,7 +279,8 @@ bool anyRasterOverlaysNeedLoading(const Tile& tile) noexcept {
 } // namespace
 
 bool Tile::needsWorkerThreadLoading(
-    const GltfModifier* pModifier) const noexcept {
+    const GltfModifier* pModifier,
+    bool includeRasterOverlays) const noexcept {
   if (this->getState() == TileLoadState::Unloaded ||
       this->getState() == TileLoadState::FailedTemporarily)
     return true;
@@ -283,7 +288,7 @@ bool Tile::needsWorkerThreadLoading(
   if (pModifier && pModifier->needsWorkerThreadModification(*this))
     return true;
 
-  if (anyRasterOverlaysNeedLoading(*this))
+  if (includeRasterOverlays && anyRasterOverlaysNeedLoading(*this))
     return true;
 
   return false;

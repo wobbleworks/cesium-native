@@ -216,6 +216,21 @@ public:
    */
   void setWeight(double weight) noexcept;
 
+  /** @copydoc TileLoadRequester::loadsRasterOverlays */
+  bool loadsRasterOverlays() const noexcept override;
+
+  /**
+   * @brief Sets whether the tiles this view group loads should load their
+   * raster overlay images too. See {@link loadsRasterOverlays}.
+   *
+   * A view group that does not load them also selects its tiles without
+   * waiting for their overlay images. The default is true.
+   *
+   * @param loadsRasterOverlays Whether this view group loads raster overlay
+   * images.
+   */
+  void setLoadsRasterOverlays(bool loadsRasterOverlays) noexcept;
+
   /** @inheritdoc */
   bool hasMoreTilesToLoadInWorkerThread() const override;
   /** @inheritdoc */
@@ -246,6 +261,7 @@ public:
 
 private:
   double _weight = 1.0;
+  bool _loadsRasterOverlays = true;
   std::vector<TileLoadTask> _mainThreadLoadQueue;
   std::vector<TileLoadTask> _workerThreadLoadQueue;
   size_t _tilesAlreadyLoadingOrUnloading = 0;

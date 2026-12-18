@@ -508,8 +508,13 @@ public:
 
   /**
    * @brief Determines if this tile is currently renderable.
+   *
+   * @param requireRasterOverlays Whether the tile's raster overlays must have
+   * an image to draw with before it counts as renderable. A view that draws
+   * the tile's geometry alone, such as a shadow map's depth pass, passes false
+   * (see {@link TileLoadRequester::loadsRasterOverlays}).
    */
-  bool isRenderable() const noexcept;
+  bool isRenderable(bool requireRasterOverlays = true) const noexcept;
 
   /**
    * @brief Determines if this tile has mesh content.
@@ -542,10 +547,15 @@ public:
    * @param pModifier The optional glTF modifier. If not `nullptr`, this method
    * will return true if the tile needs worker thread glTF modification. See
    * {@link TilesetExternals::pGltfModifier}.
+   * @param includeRasterOverlays Whether raster overlay images that have not
+   * started loading count as work to do. A requester that does not load raster
+   * overlays passes false (see {@link TileLoadRequester::loadsRasterOverlays}).
    * @return true if this Tile needs further work done in a worker thread to
    * load it; otherwise, false.
    */
-  bool needsWorkerThreadLoading(const GltfModifier* pModifier) const noexcept;
+  bool needsWorkerThreadLoading(
+      const GltfModifier* pModifier,
+      bool includeRasterOverlays = true) const noexcept;
 
   /**
    * @brief Determines if this tile requires main-thread loading.

@@ -39,6 +39,21 @@ public:
   virtual double getWeight() const = 0;
 
   /**
+   * @brief Determines if the tiles this requester loads should load their
+   * raster overlay images too.
+   *
+   * A requester that draws only the tiles' geometry, such as a shadow map's
+   * depth pass, returns false: its tiles load their geometry and map their
+   * raster overlays, so the texture coordinates are there for a requester that
+   * does want the images, but no image is requested on its behalf. Such a
+   * tile's overlays load once a requester that returns true asks for the tile.
+   *
+   * @return true if raster overlay images should be loaded for this
+   * requester's tiles; otherwise, false. The default is true.
+   */
+  virtual bool loadsRasterOverlays() const noexcept { return true; }
+
+  /**
    * @brief Determines if this requester has any more tiles that need to be
    * loaded in a worker thread. To determine if a particular {@link Tile} needs
    * to be loaded in a worker thread, call

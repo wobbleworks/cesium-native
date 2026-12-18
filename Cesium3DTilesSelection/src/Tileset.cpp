@@ -1044,17 +1044,20 @@ namespace {
  * @param tile The tile to check, which is assumed to meet the SSE for
  * rendering.
  * @param lastFrameSelectionState The selection state of this tile last frame.
+ * @param requireRasterOverlays Whether the view group draws the tile's raster
+ * overlays, so that the tile is renderable only once they have an image.
  * @return True if this tile must be refined instead of rendered, so that we can
  * continue rendering deeper tiles.
  */
 bool mustContinueRefiningToDeeperTiles(
     const Tile& tile,
-    const TileSelectionState& lastFrameSelectionState) noexcept {
+    const TileSelectionState& lastFrameSelectionState,
+    bool requireRasterOverlays) noexcept {
   const TileSelectionState::Result originalResult =
       lastFrameSelectionState.getOriginalResult();
 
   return originalResult == TileSelectionState::Result::Refined &&
-         !tile.isRenderable();
+         !tile.isRenderable(requireRasterOverlays);
 }
 
 } // namespace
@@ -1156,7 +1159,8 @@ bool Tileset::_kickDescendantsAndRenderTile(
       getPreviousState(frameState.viewGroup, tile).getResult();
   const bool wasRenderedLastFrame =
       lastFrameSelectionState == TileSelectionState::Result::Rendered;
-  const bool isRenderable = tile.isRenderable();
+  const bool isRenderable =
+      tile.isRenderable(frameState.viewGroup.loadsRasterOverlays());
   const bool wasReallyRenderedLastFrame = wasRenderedLastFrame && isRenderable;
 
   if (!wasReallyRenderedLastFrame &&
@@ -1177,7 +1181,8 @@ bool Tileset::_kickDescendantsAndRenderTile(
           tilePriority);
     }
 
-    traversalDetails.notYetRenderableCount = tile.isRenderable() ? 0 : 1;
+    traversalDetails.notYetRenderableCount =
+        tile.isRenderable(frameState.viewGroup.loadsRasterOverlays()) ? 0 : 1;
     queuedForLoad = true;
   }
 
@@ -1372,7 +1377,10 @@ Tileset::TraversalDetails Tileset::_visitTile(
     // This tile meets the screen-space error requirement, so we'd like to
     // render it, if we can.
     bool mustRefine =
-        mustContinueRefiningToDeeperTiles(tile, lastFrameSelectionState);
+        mustContinueRefiningToDeeperTiles(
+        tile,
+        lastFrameSelectionState,
+        frameState.viewGroup.loadsRasterOverlays());
     if (mustRefine) {
       // // We must refine even though this tile meets the SSE.
       action = VisitTileAction::Refine;
@@ -1456,9 +1464,11 @@ Tileset::TraversalDetails Tileset::_visitTile(
   // of a tile that is not yet loaded, because it means we will still have a
   // hole, and quite possibly a bigger one.
   bool wantToKick = kickDueToNonReadyDescendant || kickDueToTileFadingIn;
-  bool willKick = wantToKick && (traversalDetails.notYetRenderableCount >
-                                     this->_options.loadingDescendantLimit ||
-                                 tile.isRenderable());
+  bool willKick =
+      wantToKick &&
+      (traversalDetails.notYetRenderableCount >
+           this->_options.loadingDescendantLimit ||
+       tile.isRenderable(frameState.viewGroup.loadsRasterOverlays()));
 
   if (willKick) {
     // Kick all descendants out of the render list and render this tile instead
@@ -1539,7 +1549,8 @@ Tileset::TraversalDetails Tileset::createTraversalDetailsForSingleTile(
   TileSelectionState::Result lastFrameResult =
       getPreviousState(frameState.viewGroup, tile).getResult();
 
-  bool isRenderable = tile.isRenderable();
+  bool isRenderable =
+      tile.isRenderable(frameState.viewGroup.loadsRasterOverlays());
 
   bool wasRenderedLastFrame =
       lastFrameResult == TileSelectionState::Result::Rendered;

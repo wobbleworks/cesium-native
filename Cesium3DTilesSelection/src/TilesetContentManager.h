@@ -86,7 +86,18 @@ public:
 
   ~TilesetContentManager() noexcept;
 
-  void loadTileContent(Tile& tile, const TilesetOptions& tilesetOptions);
+  /**
+   * @brief Starts loading a tile's content.
+   *
+   * @param loadRasterOverlays Whether the tile's raster overlay images are
+   * loaded too, for a requester that wants them (see
+   * {@link TileLoadRequester::loadsRasterOverlays}). Without them the overlays
+   * are still mapped, so the content gets their texture coordinates.
+   */
+  void loadTileContent(
+      Tile& tile,
+      const TilesetOptions& tilesetOptions,
+      bool loadRasterOverlays = true);
 
   void updateTileContent(Tile& tile, const TilesetOptions& tilesetOptions);
 

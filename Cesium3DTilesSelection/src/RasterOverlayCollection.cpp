@@ -156,7 +156,8 @@ void RasterOverlayCollection::remove(
 std::vector<CesiumGeospatial::Projection>
 RasterOverlayCollection::addTileOverlays(
     Tile& tile,
-    const TilesetOptions& tilesetOptions) noexcept {
+    const TilesetOptions& tilesetOptions,
+    bool loadRasterOverlays) noexcept {
   // When a tile temporarily fails to load, it may still
   // have mapped raster tiles, so clear them here
   tile.getMappedRasterTiles().clear();
@@ -173,7 +174,7 @@ RasterOverlayCollection::addTileOverlays(
         tile,
         projections,
         ellipsoid);
-    if (pMapped) {
+    if (pMapped && loadRasterOverlays) {
       // Try to load now, but if the mapped raster tile is a placeholder this
       // won't do anything.
       pMapped->loadThrottled();

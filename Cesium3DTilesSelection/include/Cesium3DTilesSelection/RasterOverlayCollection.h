@@ -179,11 +179,17 @@ public:
    * @param tile The tile for which to add the overlays.
    * @param tilesetOptions The {@link TilesetOptions} for the tileset to which
    * the tile belongs.
+   * @param loadRasterOverlays Whether to start loading the mapped overlay
+   * images now. When false, the overlays are mapped (so the projections are
+   * still returned) but their images wait for a requester that loads them
+   * (see {@link TileLoadRequester::loadsRasterOverlays}).
    * @returns The list of projections required by the overlays that were added
    * to the tile.
    */
-  std::vector<CesiumGeospatial::Projection>
-  addTileOverlays(Tile& tile, const TilesetOptions& tilesetOptions) noexcept;
+  std::vector<CesiumGeospatial::Projection> addTileOverlays(
+      Tile& tile,
+      const TilesetOptions& tilesetOptions,
+      bool loadRasterOverlays = true) noexcept;
 
   /**
    * @brief Updates the raster overlays associated with a tile.

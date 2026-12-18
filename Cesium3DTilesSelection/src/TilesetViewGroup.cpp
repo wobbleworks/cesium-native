@@ -63,7 +63,9 @@ void TilesetViewGroup::addToLoadQueue(
           [&](const TileLoadTask& task) { return task.pTile == pTile; }) ==
       this->_mainThreadLoadQueue.end());
 
-  if (pTile->needsWorkerThreadLoading(pModifier.get())) {
+  if (pTile->needsWorkerThreadLoading(
+          pModifier.get(),
+          this->_loadsRasterOverlays)) {
     this->_workerThreadLoadQueue.emplace_back(task);
   } else if (pTile->needsMainThreadLoading(pModifier.get())) {
     this->_mainThreadLoadQueue.emplace_back(task);
@@ -229,6 +231,15 @@ double TilesetViewGroup::getWeight() const { return this->_weight; }
 
 void TilesetViewGroup::setWeight(double weight) noexcept {
   this->_weight = weight;
+}
+
+bool TilesetViewGroup::loadsRasterOverlays() const noexcept {
+  return this->_loadsRasterOverlays;
+}
+
+void TilesetViewGroup::setLoadsRasterOverlays(
+    bool loadsRasterOverlays) noexcept {
+  this->_loadsRasterOverlays = loadsRasterOverlays;
 }
 
 bool TilesetViewGroup::hasMoreTilesToLoadInWorkerThread() const {
